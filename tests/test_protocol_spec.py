@@ -96,6 +96,27 @@ def test_envelope_enum_and_dispatch_cover_every_event_once():
     assert routed == {**c2b, **b2c}
 
 
+def test_push_to_talk_release_carries_the_pointer_the_app_sends():
+    """input.audio.end is how a spoken "click" gets its target: the Mac client
+    sends the pointer at key release and the brain reads it for instant
+    commands. The spec used to say the event carries nothing, so a client that
+    followed it lost the pointer and the click landed wherever the popover was."""
+    swift = (ROOT / "app/Sources/FreefallClient/ClientSession.swift").read_text(encoding="utf-8")
+    sent = re.search(r"func endAudio\(\).*?send\(EventType\.inputAudioEnd,\s*(\[[^\n]*)", swift, re.S)
+    assert sent, "endAudio() no longer sends a payload: update this test with the app"
+    assert '"pointer"' in sent.group(1), sent.group(1)
+    # The brain reads the same field in its own input.audio.end branch.
+    brain = Path(session_mod.__file__).read_text(encoding="utf-8")
+    branch = brain[brain.index('case "input.audio.end":') :]
+    assert '_point(d.get("pointer"))' in branch[: branch.index("case ", 10)]
+    # And the shape the app builds validates, as do a client with no pointer,
+    # while a point that is not two numbers and an unknown field do not.
+    assert not errors(envelope("input.audio.end", {"pointer": {"x": 132.0, "y": 74.0}}))
+    assert not errors(envelope("input.audio.end", {}))
+    assert errors(envelope("input.audio.end", {"pointer": {"x": "132", "y": 74}}))
+    assert errors(envelope("input.audio.end", {"pointer": {"x": 1, "y": 2}, "extra": 1}))
+
+
 def test_bad_frames_are_rejected():
     assert errors(envelope("session.create", {"mode": "turbo", "modes": []}))
     assert errors(envelope("computer.commands", {"cmds": [{"line": "click 1 2"}]}))  # no cmd_id
