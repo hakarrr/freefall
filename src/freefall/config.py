@@ -582,6 +582,7 @@ def load_config(
         raw = os.environ.get(env)
         if raw is not None and not isinstance(getattr(cfg, f.name), dict):
             setattr(cfg, f.name, _coerce(getattr(cfg, f.name), raw, env))
+            named.add(f.name)
     if overrides:
         named |= _apply(cfg, {k: v for k, v in overrides.items() if v is not None})
     if app_provider and not (overrides or {}).get("provider"):
